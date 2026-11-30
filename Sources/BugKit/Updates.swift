@@ -161,15 +161,19 @@ public enum BugKitUpdates {
     return a.hasPrefix(b) || b.hasPrefix(a)
   }
 
-  /// The listed builds of `running`'s app, newest first (by `built_at`, then as listed).
+  /// The listed builds of `running`'s app, newest first: dated builds by `built_at`, then undated ones, each as listed.
   public static func builds(for running: BugKitRunningBuild, in index: CockpitBuildIndex) -> [CockpitBuild] {
-    let mine = index.builds.enumerated().filter { $0.element.bundleID == running.bundleID }
+    let mine = index.builds.enumerated()
+      .filter { $0.element.bundleID == running.bundleID }
+      .map { (offset: $0.offset, date: $0.element.builtDate, build: $0.element) }
     return mine.sorted { lhs, rhs in
-      switch (lhs.element.builtDate, rhs.element.builtDate) {
+      switch (lhs.date, rhs.date) {
       case let (l?, r?) where l != r: return l > r
+      case (_?, nil): return true
+      case (nil, _?): return false
       default: return lhs.offset < rhs.offset
       }
-    }.map(\.element)
+    }.map(\.build)
   }
 
   /// Compare the running build with the Cockpit's list.

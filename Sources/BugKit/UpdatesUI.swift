@@ -119,6 +119,7 @@
           logger?("ui", ["action": .string("install_update"), "build": .string(build.name)])
           openURL(url)
         }
+        .buttonStyle(.borderless)
         .accessibilityIdentifier("bugkit-updates-install-\(build.name)")
       }
     }

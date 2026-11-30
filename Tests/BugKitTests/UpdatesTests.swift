@@ -77,6 +77,22 @@ private let index = CockpitBuildIndex(builds: [
   }
 }
 
+// A build whose built_at doesn't parse sorts after every dated build, so the order stays total: listed as C(11-29),
+// A(no date), B(11-30), the newest is B, then C, then A.
+@Test func aBuildWithoutADateSortsAfterTheDatedOnes() {
+  let undated = CockpitBuildIndex(builds: [
+    build("app-cccc3333", sha: "cccc3333", at: "2026-11-29T12:00:00Z"),
+    build("app-aaaa1111", sha: "aaaa1111", at: "2026-11-30T12:00:00"),
+    build("app-bbbb2222", sha: "bbbb2222", at: "2026-11-30T12:00:00Z"),
+  ])
+  let running = BugKitRunningBuild(bundleID: bundle, commit: "aaaa1111")
+  #expect(BugKitUpdates.builds(for: running, in: undated).map(\.name) == ["app-bbbb2222", "app-cccc3333", "app-aaaa1111"])
+  guard case .behind(let newer) = BugKitUpdates.status(running: running, index: undated) else {
+    Issue.record("expected behind"); return
+  }
+  #expect(newer.map(\.build.name) == ["app-bbbb2222", "app-cccc3333"])
+}
+
 @Test func anAppWithNoListedBuildsSaysSo() {
   let running = BugKitRunningBuild(bundleID: "com.example.none", commit: "aaaa1111")
   #expect(BugKitUpdates.status(running: running, index: index) == .noBuilds)
