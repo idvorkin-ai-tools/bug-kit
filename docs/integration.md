@@ -760,6 +760,35 @@ main bundle; pass a different bundle explicitly when the Settings screen represe
 Host tests cover metadata fallback, short/dirty commits and repository/commit URL construction. Once the
 build turn is granted, verify the actual built Info.plist and open both links in each adopting app's Settings.
 
+## Updates
+
+Story 035 (#151). `BugKitUpdatesLink(cockpit:logger:)`, next to `BugKitAboutLink()` in Settings, opens the shared
+`BugKitUpdatesView` (iOS): this build against the Cockpit's over-the-air builds. It says "Up to date", or "N newer
+builds are on the Cockpit" (kept builds: the Cockpit keeps one a day for a week, so not a count of commits) with an
+Install button for the newest build (its `itms-services://` link) and, for each newer build, the stories it added. A
+build the Cockpit doesn't list (a local build, or one older than the page keeps) sees every listed build. A listed
+build with no `sha` is never counted as newer; when this build names no commit, it says it can't compare and lists
+every build with Install. No Cockpit address, a failed read or an unreadable answer shows "Can't reach the Cockpit"
+as a copyable `BugProblem` (not filed automatically: offline is expected) with Retry.
+
+```swift
+BugKitUpdatesLink(cockpit: cockpitURL, logger: log.logger)  // cockpitURL: the app's own Cockpit address, or nil
+```
+
+What it needs, all of which an app that already has About and What's new has:
+- **This build's commit** in its Info.plist: the first of `BugKitCommit`, `GitSha` and `BUGKIT_COMMIT` that is 4–40
+  hex digits with an optional `-dirty` (the same rule `scripts/ota-upload.sh` names builds by).
+- **Its What's new feed** (`whats-new.json`, scripts/whats-new.sh): each newer build's changes are the stories in its
+  own bundled feed that are in neither this build's feed nor the next older listed build's.
+- **The Cockpit's build list**, `GET <cockpit>/builds/index.json?bundle=<bundle id>`:
+  `{"builds": [{name, bundle_id, title, version, build, sha, dirty, built_at, install, manifest, changes}]}`, where
+  `sha` is the commit from the ipa's Info.plist (same rule) with any `-dirty` moved to `dirty: true`, absent when
+  the ipa names none, `built_at` is ISO 8601, `install` the `itms-services://` link and `changes` the ipa's own
+  bundled `whats-new.json`, verbatim (null when it has none). Only an `itms-services` link is offered as an install.
+
+`BugKitUpdates.check(cockpit:running:load:)` is the same comparison without the view, for a test or a status line.
+Host tests: `UpdatesTests`.
+
 ## Pair with the Cockpit
 
 Stories 042–045 (bug-kit #144). An app asks the Cockpit for its own key: Igor approves a card in his Inbox and the
