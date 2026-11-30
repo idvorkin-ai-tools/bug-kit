@@ -1,0 +1,161 @@
+//  Updates (story 035, #151): the shared screen. Up to date, or N builds behind with Install for the newest and what
+//  each newer build added; "Can't reach the Cockpit" with a copyable error when the list can't be read. iOS only:
+//  an over-the-air install (`itms-services://`) exists only there.
+
+#if canImport(UIKit) && os(iOS)
+  import SwiftUI
+
+  public struct BugKitUpdatesView: View {
+    private let cockpit: URL?
+    private let running: BugKitRunningBuild
+    private let logger: BugLogger?
+    private let load: @Sendable (URL) async throws -> Data
+    @Environment(\.openURL) private var openURL
+    @State private var result: Result<BugKitUpdateStatus, BugKitUpdatesFailure>?
+
+    /// `cockpit`: the Cockpit's base URL (the app's own setting); nil shows "Can't reach the Cockpit".
+    public init(
+      cockpit: URL?, running: BugKitRunningBuild = BugKitRunningBuild(), logger: BugLogger? = nil,
+      load: @escaping @Sendable (URL) async throws -> Data = BugKitUpdates.urlSessionLoad
+    ) {
+      self.cockpit = cockpit; self.running = running; self.logger = logger; self.load = load
+    }
+
+    public var body: some View {
+      List {
+        Section("This build") {
+          LabeledContent("Version", value: "\(running.version) (\(running.build))")
+          LabeledContent("Commit", value: running.shortCommit ?? "Unknown")
+          if running.dirty {
+            Text("Includes local changes.").font(.caption).foregroundStyle(.secondary)
+          }
+        }
+        switch result {
+        case nil:
+          Section {
+            HStack {
+              ProgressView(); Text("Checking the Cockpit…")
+            }
+          }
+        case .failure(let failure)?:
+          Section {
+            BugProblemView(problem: failure.problem(build: running.buildLine), logger: logger)
+            Button("Retry") { Task { await refresh() } }
+          }
+        case .success(let status)?:
+          statusSections(status)
+        }
+      }
+      .navigationTitle("Updates")
+      .accessibilityIdentifier("bugkit-updates")
+      .refreshable { await refresh() }
+      .task { await refresh() }
+    }
+
+    @ViewBuilder private func statusSections(_ status: BugKitUpdateStatus) -> some View {
+      switch status {
+      case .upToDate(let newest):
+        Section {
+          Label("Up to date", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+          Text("The newest build on the Cockpit, \(newest.versionAndBuild), is this one.")
+            .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("bugkit-updates-up-to-date")
+      case .behind(let newer):
+        Section {
+          Label(newer.count == 1 ? "1 build behind" : "\(newer.count) builds behind", systemImage: "arrow.down.circle")
+          if let newest = newer.first { installButton(newest.build, title: "Install the newest") }
+        }
+        .accessibilityIdentifier("bugkit-updates-behind")
+        buildList(newer, title: "Newer builds")
+      case .notListed(let builds):
+        Section {
+          Text("This build isn't on the Cockpit (a local build, or older than its page keeps).")
+          if let newest = builds.first { installButton(newest.build, title: "Install the newest") }
+        }
+        .accessibilityIdentifier("bugkit-updates-not-listed")
+        buildList(builds, title: "Builds on the Cockpit")
+      case .noBuilds:
+        Section { Text("The Cockpit has no builds of this app.") }
+          .accessibilityIdentifier("bugkit-updates-no-builds")
+      }
+    }
+
+    @ViewBuilder private func buildList(_ builds: [BugKitNewerBuild], title: String) -> some View {
+      Section(title) {
+        ForEach(builds) { entry in
+          VStack(alignment: .leading, spacing: 4) {
+            HStack {
+              Text(entry.build.versionAndBuild).font(.headline)
+              Spacer()
+              if let date = entry.build.builtDate {
+                Text(date, format: .dateTime.month().day().hour().minute()).font(.caption).foregroundStyle(.secondary)
+              }
+            }
+            if let sha = entry.build.shortSHA {
+              Text(sha + (entry.build.dirty == true ? "-dirty" : "")).font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+            }
+            if entry.added.isEmpty {
+              Text("No story changes listed.").font(.caption).foregroundStyle(.secondary)
+            } else {
+              ForEach(entry.added, id: \.sha) { item in
+                VStack(alignment: .leading, spacing: 1) {
+                  Text("• " + item.text).font(.subheadline)
+                  Text(item.caption).font(.caption2).foregroundStyle(.secondary)
+                }
+              }
+            }
+            installButton(entry.build, title: "Install this build").font(.caption)
+          }
+          .padding(.vertical, 2)
+        }
+      }
+    }
+
+    @ViewBuilder private func installButton(_ build: CockpitBuild, title: String) -> some View {
+      if let url = build.installURL {
+        Button(title) {
+          logger?("ui", ["action": .string("install_update"), "build": .string(build.name)])
+          openURL(url)
+        }
+        .accessibilityIdentifier("bugkit-updates-install-\(build.name)")
+      }
+    }
+
+    private func refresh() async {
+      let outcome = await BugKitUpdates.check(cockpit: cockpit, running: running, load: load)
+      result = outcome
+      var fields: [String: JSONValue] = ["action": .string("check_updates")]
+      switch outcome {
+      case .success(.upToDate): fields["status"] = .string("up_to_date")
+      case .success(.behind(let newer)):
+        fields["status"] = .string("behind"); fields["behind"] = .int(newer.count)
+      case .success(.notListed): fields["status"] = .string("not_listed")
+      case .success(.noBuilds): fields["status"] = .string("no_builds")
+      case .failure(let failure): fields["status"] = .string("unreachable"); fields["reason"] = .string(failure.reason)
+      }
+      logger?("ui", fields)
+    }
+  }
+
+  /// Place inside a Settings NavigationStack, next to `BugKitAboutLink`.
+  public struct BugKitUpdatesLink: View {
+    private let cockpit: URL?
+    private let running: BugKitRunningBuild
+    private let logger: BugLogger?
+
+    public init(cockpit: URL?, running: BugKitRunningBuild = BugKitRunningBuild(), logger: BugLogger? = nil) {
+      self.cockpit = cockpit; self.running = running; self.logger = logger
+    }
+
+    public var body: some View {
+      NavigationLink {
+        BugKitUpdatesView(cockpit: cockpit, running: running, logger: logger)
+      } label: {
+        Label("Updates", systemImage: "arrow.down.app")
+      }
+      .accessibilityIdentifier("bugkit-updates-link")
+    }
+  }
+#endif

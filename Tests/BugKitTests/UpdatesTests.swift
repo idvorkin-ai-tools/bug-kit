@@ -1,0 +1,153 @@
+// Story 035 (#151): Updates compares this build with the Cockpit's /builds/index.json. The index below is written by
+// hand in the shape the contract names (posted in Cockpit thread igor2-88g.1620): the expectations come from the
+// story's scenarios, not from the code.
+
+import Foundation
+import Testing
+@testable import BugKit
+
+private let bundle = "com.example.app"
+
+private func item(_ story: Int, _ sha: String) -> WhatsNewItem {
+  WhatsNewItem(story: story, text: "story \(story)", sha: sha)
+}
+
+private func feed(_ items: [WhatsNewItem]) -> WhatsNewFeed {
+  WhatsNewFeed(generated: "2026-11-30", days: [WhatsNewDay(day: "2026-11-30", items: items)])
+}
+
+private func build(
+  _ name: String, sha: String?, at: String, changes: WhatsNewFeed? = nil, bundleID: String = bundle
+)
+  -> CockpitBuild
+{
+  CockpitBuild(
+    name: name, bundleID: bundleID, version: "1.0", build: name, sha: sha, builtAt: at,
+    install: "itms-services://?action=download-manifest&url=https://cockpit.example/builds/\(name).plist",
+    changes: changes)
+}
+
+private let ownFeed = feed([item(1, "aaaa1111")])
+
+// Three builds of this app (newest last-built first in time, listed out of order), one of another app.
+private let index = CockpitBuildIndex(builds: [
+  build(
+    "app-cccc3333", sha: "cccc3333", at: "2026-11-30T12:00:00Z",
+    changes: feed([item(3, "cccc3333"), item(2, "bbbb2222"), item(1, "aaaa1111")])),
+  build("other-dddd4444", sha: "dddd4444", at: "2026-11-30T13:00:00Z", bundleID: "com.example.other"),
+  build("app-aaaa1111", sha: "aaaa1111", at: "2026-11-28T12:00:00Z", changes: ownFeed),
+  build(
+    "app-bbbb2222", sha: "bbbb2222", at: "2026-11-29T12:00:00Z",
+    changes: feed([item(2, "bbbb2222"), item(1, "aaaa1111")])),
+])
+
+@Test func behindListsNewerBuildsNewestFirstWithWhatEachAdded() {
+  let running = BugKitRunningBuild(bundleID: bundle, commit: "aaaa1111aaaa1111", feed: ownFeed)
+  guard case .behind(let newer) = BugKitUpdates.status(running: running, index: index) else {
+    Issue.record("expected behind"); return
+  }
+  #expect(newer.map(\.build.name) == ["app-cccc3333", "app-bbbb2222"])
+  // Each build shows only what it added over the next older listed build (and over this build).
+  #expect(newer[0].added.map(\.story) == [3])
+  #expect(newer[1].added.map(\.story) == [2])
+  #expect(newer[0].build.installURL?.scheme == "itms-services")
+}
+
+@Test func upToDateWhenTheNewestListedBuildIsThisCommit() {
+  let running = BugKitRunningBuild(bundleID: bundle, commit: "cccc3333", feed: nil)
+  #expect(BugKitUpdates.status(running: running, index: index) == .upToDate(index.builds[0]))
+}
+
+@Test func aBuildNotOnTheCockpitSeesEveryListedBuild() {
+  let running = BugKitRunningBuild(bundleID: bundle, commit: "eeee5555", feed: ownFeed)
+  guard case .notListed(let builds) = BugKitUpdates.status(running: running, index: index) else {
+    Issue.record("expected notListed"); return
+  }
+  #expect(builds.map(\.build.name) == ["app-cccc3333", "app-bbbb2222", "app-aaaa1111"])
+  // The oldest listed build adds nothing this build's own feed already has.
+  #expect(builds[2].added.isEmpty)
+}
+
+@Test func noCommitInTheInfoPlistMeansNotListed() {
+  let running = BugKitRunningBuild(infoDictionary: ["CFBundleIdentifier": bundle, "BUGKIT_COMMIT": "unknown"])
+  #expect(running.commit == nil)
+  if case .notListed = BugKitUpdates.status(running: running, index: index) {
+  } else {
+    Issue.record("a build with no commit can't be matched")
+  }
+}
+
+@Test func anAppWithNoListedBuildsSaysSo() {
+  let running = BugKitRunningBuild(bundleID: "com.example.none", commit: "aaaa1111")
+  #expect(BugKitUpdates.status(running: running, index: index) == .noBuilds)
+}
+
+@Test func aDirtyBuildMatchesTheCleanBuildOfItsCommit() {
+  let running = BugKitRunningBuild(
+    infoDictionary: ["CFBundleIdentifier": bundle, "BugKitCommit": "CCCC3333CCCC-dirty"])
+  #expect(running.commit == "cccc3333cccc")
+  #expect(running.dirty)
+  #expect(BugKitUpdates.status(running: running, index: index) == .upToDate(index.builds[0]))
+}
+
+@Test func theCommitComesFromTheFirstKeyThatHoldsOne() {
+  let running = BugKitRunningBuild(infoDictionary: [
+    "CFBundleIdentifier": bundle, "CFBundleShortVersionString": "2.0", "CFBundleVersion": "77",
+    "BugKitCommit": "not a sha", "GitSha": "abcdef0123", "BUGKIT_COMMIT": "1234567",
+  ])
+  #expect(running.commit == "abcdef0123")
+  #expect(running.buildLine == "2.0 (77) abcdef01")
+}
+
+@Test func theIndexDecodesTheContractsFieldNames() throws {
+  let json = """
+    {"builds": [{"name": "grabber-26c1de6c", "bundle_id": "com.idvorkin.grabbernative", "title": "Grabber",
+      "version": "1.0", "build": "4197", "sha": "26c1de6c", "dirty": false, "built_at": "2026-11-29T20:07:40Z",
+      "install": "itms-services://?action=download-manifest&url=https://c/builds/grabber-26c1de6c.plist",
+      "manifest": "https://c/builds/grabber-26c1de6c.plist",
+      "changes": {"generated": "2026-11-29", "days": [{"day": "2026-11-29",
+        "items": [{"story": 1703, "text": "Ask-card links", "sha": "26c1de6c"}]}]}},
+      {"name": "ea-1edefb9", "bundle_id": "com.idvorkin.exerciseanalyzer", "changes": null}]}
+    """
+  let decoded = try BugKitUpdates.decodeIndex(Data(json.utf8))
+  #expect(decoded.builds.count == 2)
+  #expect(decoded.builds[0].bundleID == "com.idvorkin.grabbernative")
+  #expect(decoded.builds[0].builtDate != nil)
+  #expect(decoded.builds[0].changes?.days.first?.items.first?.story == 1703)
+  #expect(decoded.builds[1].changes == nil)
+  #expect(decoded.builds[1].installURL == nil)
+}
+
+@Test func onlyAnItmsServicesLinkIsOfferedAsAnInstall() {
+  var b = build("x", sha: "aaaa1111", at: "2026-11-30T00:00:00Z")
+  b.install = "https://evil.example/app.ipa"
+  #expect(b.installURL == nil)
+}
+
+@Test func theIndexURLNamesThisApp() {
+  let url = BugKitUpdates.indexURL(cockpit: URL(string: "https://cockpit.example:8778")!, bundleID: bundle)
+  #expect(url?.absoluteString == "https://cockpit.example:8778/builds/index.json?bundle=com.example.app")
+}
+
+@Test func noCockpitOrAFailedReadIsCantReachNeverACrash() async {
+  let running = BugKitRunningBuild(bundleID: bundle, commit: "aaaa1111")
+  let none = await BugKitUpdates.check(cockpit: nil, running: running) { _ in Data() }
+  guard case .failure(let noAddress) = none else { Issue.record("expected failure"); return }
+  #expect(noAddress.problem(build: "b").message == "Can't reach the Cockpit")
+  #expect(noAddress.problem(build: "b").autoFile == false)
+
+  let cockpit = URL(string: "https://cockpit.example")!
+  let offline = await BugKitUpdates.check(cockpit: cockpit, running: running) { _ in
+    throw URLError(.notConnectedToInternet)
+  }
+  guard case .failure(let failure) = offline else { Issue.record("expected failure"); return }
+  #expect(failure.url == "https://cockpit.example/builds/index.json?bundle=com.example.app")
+  #expect(failure.problem(build: "b").copyText.contains("url: https://cockpit.example/builds/index.json"))
+
+  let garbage = await BugKitUpdates.check(cockpit: cockpit, running: running) { _ in Data("<html>".utf8) }
+  if case .failure = garbage {} else { Issue.record("unreadable JSON must be a failure") }
+
+  let good = try! JSONEncoder().encode(index)
+  let ok = await BugKitUpdates.check(cockpit: cockpit, running: running) { _ in good }
+  if case .success(.behind) = ok {} else { Issue.record("expected behind from a good read") }
+}
