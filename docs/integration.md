@@ -763,12 +763,13 @@ build turn is granted, verify the actual built Info.plist and open both links in
 ## Updates
 
 Story 035 (#151). `BugKitUpdatesLink(cockpit:logger:)`, next to `BugKitAboutLink()` in Settings, opens the shared
-`BugKitUpdatesView` (iOS): this build against the Cockpit's over-the-air builds. It says "Up to date", or "N newer builds are on
-the Cockpit" (kept builds: the Cockpit keeps one a day for a week, so not a count of commits) with an Install button for the newest build (its `itms-services://` link) and, for each newer build, the
-stories it added. A build the Cockpit doesn't list (a local build, or one older than the page keeps) sees every
-listed build; a build with no commit (this one, or a listed one with no `sha`) is never counted as newer. No
-Cockpit address, a failed read or an unreadable answer shows "Can't reach the Cockpit" as a
-copyable `BugProblem` (not filed automatically: offline is expected) with Retry.
+`BugKitUpdatesView` (iOS): this build against the Cockpit's over-the-air builds. It says "Up to date", or "N newer
+builds are on the Cockpit" (kept builds: the Cockpit keeps one a day for a week, so not a count of commits) with an
+Install button for the newest build (its `itms-services://` link) and, for each newer build, the stories it added. A
+build the Cockpit doesn't list (a local build, or one older than the page keeps) sees every listed build. A listed
+build with no `sha` is never counted as newer; when this build names no commit, it says it can't compare and lists
+every build with Install. No Cockpit address, a failed read or an unreadable answer shows "Can't reach the Cockpit"
+as a copyable `BugProblem` (not filed automatically: offline is expected) with Retry.
 
 ```swift
 BugKitUpdatesLink(cockpit: cockpitURL, logger: log.logger)  // cockpitURL: the app's own Cockpit address, or nil
@@ -781,9 +782,9 @@ What it needs, all of which an app that already has About and What's new has:
   own bundled feed that are in neither this build's feed nor the next older listed build's.
 - **The Cockpit's build list**, `GET <cockpit>/builds/index.json?bundle=<bundle id>`:
   `{"builds": [{name, bundle_id, title, version, build, sha, dirty, built_at, install, manifest, changes}]}`, where
-  `sha` is the commit from the ipa's Info.plist (same rule), `built_at` is ISO 8601, `install` the `itms-services://`
-  link and `changes` the ipa's own bundled `whats-new.json`, verbatim (null when it has none). Only an
-  `itms-services` link is offered as an install.
+  `sha` is the commit from the ipa's Info.plist (same rule) with any `-dirty` moved to `dirty: true`, absent when
+  the ipa names none, `built_at` is ISO 8601, `install` the `itms-services://` link and `changes` the ipa's own
+  bundled `whats-new.json`, verbatim (null when it has none). Only an `itms-services` link is offered as an install.
 
 `BugKitUpdates.check(cockpit:running:load:)` is the same comparison without the view, for a test or a status line.
 Host tests: `UpdatesTests`.
