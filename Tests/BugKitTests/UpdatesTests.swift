@@ -86,7 +86,10 @@ private let index = CockpitBuildIndex(builds: [
     build("app-bbbb2222", sha: "bbbb2222", at: "2026-11-30T12:00:00Z"),
   ])
   let running = BugKitRunningBuild(bundleID: bundle, commit: "aaaa1111")
-  #expect(BugKitUpdates.builds(for: running, in: undated).map(\.name) == ["app-bbbb2222", "app-cccc3333", "app-aaaa1111"])
+  #expect(
+    BugKitUpdates.builds(for: running, in: undated).map(\.name) == [
+      "app-bbbb2222", "app-cccc3333", "app-aaaa1111",
+    ])
   guard case .behind(let newer) = BugKitUpdates.status(running: running, index: undated) else {
     Issue.record("expected behind"); return
   }
