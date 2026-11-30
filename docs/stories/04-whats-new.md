@@ -163,7 +163,7 @@ Part of the [BugKit stories](README.md). What's new was built in Context Grabber
 - **Scenario:** No commit to compare
 - **Given:** this build's Info.plist names no commit, or a listed build has no `sha` (its ipa named none)
 - **Then:**
-  - a build with no commit is never counted as newer: it shows "Commit unknown" wherever it sorts;
+  - a build with no commit is never counted as newer: it is left out of the newer builds (and of "up to date"'s comparison), and where every build is listed (this build not on the Cockpit, or no commit to compare) it shows "Commit unknown";
   - when this build names no commit, Updates says it can't tell which builds are newer, and lists them all with Install
 
 - **Scenario:** No Cockpit, or it can't be read

@@ -68,21 +68,27 @@
             systemImage: "arrow.down.circle")
           Text("The Cockpit keeps one build a day for a week, so this counts kept builds, not commits.")
             .font(.caption).foregroundStyle(.secondary)
-          if let newest = newer.first { installButton(newest.build, title: "Install the newest") }
+          if let newest = newer.first {
+            installButton(newest.build, title: "Install the newest", id: "bugkit-updates-install-newest")
+          }
         }
         .accessibilityIdentifier("bugkit-updates-behind")
         buildList(newer, title: "Newer builds")
       case .notListed(let builds):
         Section {
           Text("This build isn't on the Cockpit (a local build, or older than its page keeps).")
-          if let newest = builds.first { installButton(newest.build, title: "Install the newest") }
+          if let newest = builds.first {
+            installButton(newest.build, title: "Install the newest", id: "bugkit-updates-install-newest")
+          }
         }
         .accessibilityIdentifier("bugkit-updates-not-listed")
         buildList(builds, title: "Builds on the Cockpit")
       case .cantCompare(let builds):
         Section {
           Text("This build names no commit, so Updates can't tell which builds are newer.")
-          if let newest = builds.first { installButton(newest.build, title: "Install the newest") }
+          if let newest = builds.first {
+            installButton(newest.build, title: "Install the newest", id: "bugkit-updates-install-newest")
+          }
         }
         .accessibilityIdentifier("bugkit-updates-cant-compare")
         buildList(builds, title: "Builds on the Cockpit")
@@ -126,14 +132,16 @@
       }
     }
 
-    @ViewBuilder private func installButton(_ build: CockpitBuild, title: String) -> some View {
+    /// `id`: the accessibility identifier; a build's own row uses `bugkit-updates-install-<name>`, so the status
+    /// section's "Install the newest" names itself apart.
+    @ViewBuilder private func installButton(_ build: CockpitBuild, title: String, id: String? = nil) -> some View {
       if let url = build.installURL {
         Button(title) {
           logger?("ui", ["action": .string("install_update"), "build": .string(build.name)])
           openURL(url)
         }
         .buttonStyle(.borderless)
-        .accessibilityIdentifier("bugkit-updates-install-\(build.name)")
+        .accessibilityIdentifier(id ?? "bugkit-updates-install-\(build.name)")
       }
     }
 
