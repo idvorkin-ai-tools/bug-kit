@@ -134,7 +134,9 @@ Part of the [BugKit stories](README.md). What's new was built in Context Grabber
 - **Summary:** Updates: this build against the Cockpit's builds, Install the newest, and what each newer build changed
 - **From:** Igor, Cockpit chat 2026-11-30 07:59 ([#151](https://github.com/idvorkin/bug-kit/issues/151))
 - **Status:**
-  - `BugKitUpdates` (Foundation: the Cockpit's build list, this build's commit, the comparison and each newer build's own changes) and `BugKitUpdatesView` / `BugKitUpdatesLink` (SwiftUI). Verified on the host by `UpdatesTests`; the view by typecheck. Still to do: a device check (one app behind, one up to date) once an app adopts it and the Cockpit serves `/builds/index.json`.
+  - `BugKitUpdates` (Foundation: the Cockpit's build list, this build's commit, the comparison and each newer build's own changes) and `BugKitUpdatesView` / `BugKitUpdatesLink` (SwiftUI). Verified on the host by `UpdatesTests`; the view by typecheck.
+  - Checked against the live Cockpit's `/builds/index.json` (cockpit 8e0eaf1, 2026-11-30): its 3 Grabber builds decode; 26c1de6c reads up to date; 874e192b reads one newer build adding 16 stories; a commit not on the Cockpit reads not listed; no commit reads can't compare.
+  - Still to do: a device check (one app behind, one up to date) once an app adopts it.
 
 #### Use Case:
 - **As someone** who installs my own apps' builds over the air from the Cockpit
@@ -150,21 +152,27 @@ Part of the [BugKit stories](README.md). What's new was built in Context Grabber
 - **Scenario:** Behind
 - **Given:** the Cockpit lists N builds of this app newer than this one
 - **Then:**
-  - it says "N builds behind", with an Install button for the newest build;
+  - it says "N newer builds are on the Cockpit" (or "A newer build…"), noting that the Cockpit keeps one build a day for a week, so the count is of kept builds, not commits; and an Install button for the newest build;
   - each newer build is listed, newest first, with its version, build, commit and date, and the changes it added: the stories in its bundled What's new that are neither in this build's own What's new nor in the next older build on the list;
   - each newer build can be installed from its row.
 
 - **Scenario:** This build isn't on the Cockpit
-- **Given:** no listed build has this build's commit (a local build, one older than the page keeps, or no commit in its Info.plist)
+- **Given:** no listed build has this build's commit (a local build, or one older than the page keeps)
 - **Then:** it says so, and lists every build the Cockpit has, newest first, with Install
+
+- **Scenario:** No commit to compare
+- **Given:** this build's Info.plist names no commit, or a listed build has no `sha` (its ipa named none)
+- **Then:**
+  - a build with no commit is never counted as newer: it shows "Commit unknown" wherever it sorts;
+  - when this build names no commit, Updates says it can't tell which builds are newer, and lists them all with Install
 
 - **Scenario:** No Cockpit, or it can't be read
 - **Given:** the app has no Cockpit address, or the read fails or returns something unreadable
 - **Then:** it says "Can't reach the Cockpit" with a copyable error (the address, the reason), never a wall of errors, and Retry tries again; nothing is filed automatically, since being offline is expected
 
 - **Scenario:** A build with local changes
-- **Given:** this build's commit ends in -dirty
-- **Then:** a listed clean build of the same commit counts as this build, and Updates notes that this build includes local changes
+- **Given:** this build's commit ends in -dirty, or the Cockpit lists a build as `dirty: true` (it strips the "-dirty" from `sha`)
+- **Then:** a listed build of the same commit, clean or dirty, counts as this build; Updates notes that this build includes local changes, and a dirty listed build shows its commit with "-dirty"
 
 ### Reset dismissal for a test launch
 

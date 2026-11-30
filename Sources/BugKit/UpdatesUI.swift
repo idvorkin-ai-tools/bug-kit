@@ -1,4 +1,4 @@
-//  Updates (story 035, #151): the shared screen. Up to date, or N builds behind with Install for the newest and what
+//  Updates (story 035, #151): the shared screen. Up to date, or newer builds with Install for the newest and what
 //  each newer build added; "Can't reach the Cockpit" with a copyable error when the list can't be read. iOS only:
 //  an over-the-air install (`itms-services://`) exists only there.
 
@@ -63,7 +63,11 @@
         .accessibilityIdentifier("bugkit-updates-up-to-date")
       case .behind(let newer):
         Section {
-          Label(newer.count == 1 ? "1 build behind" : "\(newer.count) builds behind", systemImage: "arrow.down.circle")
+          Label(
+            newer.count == 1 ? "A newer build is on the Cockpit" : "\(newer.count) newer builds are on the Cockpit",
+            systemImage: "arrow.down.circle")
+          Text("The Cockpit keeps one build a day for a week, so this counts kept builds, not commits.")
+            .font(.caption).foregroundStyle(.secondary)
           if let newest = newer.first { installButton(newest.build, title: "Install the newest") }
         }
         .accessibilityIdentifier("bugkit-updates-behind")
@@ -74,6 +78,13 @@
           if let newest = builds.first { installButton(newest.build, title: "Install the newest") }
         }
         .accessibilityIdentifier("bugkit-updates-not-listed")
+        buildList(builds, title: "Builds on the Cockpit")
+      case .cantCompare(let builds):
+        Section {
+          Text("This build names no commit, so Updates can't tell which builds are newer.")
+          if let newest = builds.first { installButton(newest.build, title: "Install the newest") }
+        }
+        .accessibilityIdentifier("bugkit-updates-cant-compare")
         buildList(builds, title: "Builds on the Cockpit")
       case .noBuilds:
         Section { Text("The Cockpit has no builds of this app.") }
@@ -92,9 +103,11 @@
                 Text(date, format: .dateTime.month().day().hour().minute()).font(.caption).foregroundStyle(.secondary)
               }
             }
-            if let sha = entry.build.shortSHA {
+            if BugKitUpdates.commit(of: entry.build) != nil, let sha = entry.build.shortSHA {
               Text(sha + (entry.build.dirty == true ? "-dirty" : "")).font(.caption.monospaced())
                 .foregroundStyle(.secondary)
+            } else {
+              Text("Commit unknown").font(.caption).foregroundStyle(.secondary)
             }
             if entry.added.isEmpty {
               Text("No story changes listed.").font(.caption).foregroundStyle(.secondary)
@@ -133,6 +146,7 @@
       case .success(.behind(let newer)):
         fields["status"] = .string("behind"); fields["behind"] = .int(newer.count)
       case .success(.notListed): fields["status"] = .string("not_listed")
+      case .success(.cantCompare): fields["status"] = .string("cant_compare")
       case .success(.noBuilds): fields["status"] = .string("no_builds")
       case .failure(let failure): fields["status"] = .string("unreachable"); fields["reason"] = .string(failure.reason)
       }

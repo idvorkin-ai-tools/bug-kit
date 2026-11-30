@@ -763,10 +763,11 @@ build turn is granted, verify the actual built Info.plist and open both links in
 ## Updates
 
 Story 035 (#151). `BugKitUpdatesLink(cockpit:logger:)`, next to `BugKitAboutLink()` in Settings, opens the shared
-`BugKitUpdatesView` (iOS): this build against the Cockpit's over-the-air builds. It says "Up to date", or "N builds
-behind" with an Install button for the newest build (its `itms-services://` link) and, for each newer build, the
+`BugKitUpdatesView` (iOS): this build against the Cockpit's over-the-air builds. It says "Up to date", or "N newer builds are on
+the Cockpit" (kept builds: the Cockpit keeps one a day for a week, so not a count of commits) with an Install button for the newest build (its `itms-services://` link) and, for each newer build, the
 stories it added. A build the Cockpit doesn't list (a local build, or one older than the page keeps) sees every
-listed build. No Cockpit address, a failed read or an unreadable answer shows "Can't reach the Cockpit" as a
+listed build; a build with no commit (this one, or a listed one with no `sha`) is never counted as newer. No
+Cockpit address, a failed read or an unreadable answer shows "Can't reach the Cockpit" as a
 copyable `BugProblem` (not filed automatically: offline is expected) with Retry.
 
 ```swift

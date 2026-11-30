@@ -25,6 +25,7 @@ func checkForUpdates(cockpit: URL?) async -> String {
   case .success(.upToDate): return "up to date"
   case .success(.behind(let newer)): return "\(newer.count) behind"
   case .success(.notListed), .success(.noBuilds): return "not listed"
+  case .success(.cantCompare): return "can't compare"
   case .failure(let failure): return failure.reason
   }
 }

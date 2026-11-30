@@ -68,12 +68,12 @@ private let index = CockpitBuildIndex(builds: [
   #expect(builds[2].added.isEmpty)
 }
 
-@Test func noCommitInTheInfoPlistMeansNotListed() {
+@Test func noCommitInTheInfoPlistMeansCantCompare() {
   let running = BugKitRunningBuild(infoDictionary: ["CFBundleIdentifier": bundle, "BUGKIT_COMMIT": "unknown"])
   #expect(running.commit == nil)
-  if case .notListed = BugKitUpdates.status(running: running, index: index) {
+  if case .cantCompare = BugKitUpdates.status(running: running, index: index) {
   } else {
-    Issue.record("a build with no commit can't be matched")
+    Issue.record("a build with no commit can't be compared")
   }
 }
 
@@ -169,4 +169,50 @@ private let index = CockpitBuildIndex(builds: [
   let good = try! JSONEncoder().encode(index)
   let ok = await BugKitUpdates.check(cockpit: cockpit, running: running) { _ in good }
   if case .success(.behind) = ok {} else { Issue.record("expected behind from a good read") }
+}
+
+// Larry's notes on the live Cockpit side (cockpit 8e0eaf1): a trailing -dirty is stripped from `sha` into
+// `dirty: true`, and `sha` is absent when the ipa names no commit.
+
+@Test func theCockpitsDirtyFlagDecodesBesideACleanSha() throws {
+  let json = """
+    {"builds": [{"name": "app-cccc3333-dirty", "bundle_id": "com.example.app", "sha": "cccc3333", "dirty": true,
+      "built_at": "2026-11-30T12:00:00Z"}]}
+    """
+  let decoded = try BugKitUpdates.decodeIndex(Data(json.utf8))
+  #expect(decoded.builds[0].dirty == true)
+  #expect(BugKitUpdates.commit(of: decoded.builds[0]) == "cccc3333")
+  // The dirty build of this commit counts as this build.
+  let running = BugKitRunningBuild(bundleID: bundle, commit: "cccc3333", dirty: true)
+  #expect(BugKitUpdates.status(running: running, index: decoded) == .upToDate(decoded.builds[0]))
+}
+
+@Test func aBuildWithNoShaIsNeverCountedAsNewer() throws {
+  // The newest listed build names no commit; the next one is this build.
+  let json = """
+    {"builds": [{"name": "app-unknown", "bundle_id": "com.example.app", "built_at": "2026-11-30T12:00:00Z"},
+      {"name": "app-aaaa1111", "bundle_id": "com.example.app", "sha": "aaaa1111",
+       "built_at": "2026-11-29T12:00:00Z"}]}
+    """
+  let decoded = try BugKitUpdates.decodeIndex(Data(json.utf8))
+  #expect(decoded.builds[0].sha == nil)
+  #expect(BugKitUpdates.commit(of: decoded.builds[0]) == nil)
+  let running = BugKitRunningBuild(bundleID: bundle, commit: "aaaa1111")
+  #expect(BugKitUpdates.status(running: running, index: decoded) == .upToDate(decoded.builds[1]))
+
+  // With a newer build that does name a commit above it, only that one counts.
+  var withNewer = decoded
+  withNewer.builds.append(build("app-bbbb2222", sha: "bbbb2222", at: "2026-11-30T13:00:00Z"))
+  guard case .behind(let newer) = BugKitUpdates.status(running: running, index: withNewer) else {
+    Issue.record("expected behind"); return
+  }
+  #expect(newer.map(\.build.name) == ["app-bbbb2222"])
+}
+
+@Test func thisBuildWithNoCommitCantCompareButStillListsTheBuilds() {
+  let running = BugKitRunningBuild(bundleID: bundle, commit: nil)
+  guard case .cantCompare(let builds) = BugKitUpdates.status(running: running, index: index) else {
+    Issue.record("expected cantCompare"); return
+  }
+  #expect(builds.map(\.build.name) == ["app-cccc3333", "app-bbbb2222", "app-aaaa1111"])
 }

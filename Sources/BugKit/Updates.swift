@@ -128,10 +128,13 @@ public struct BugKitRunningBuild: Equatable, Sendable {
 public enum BugKitUpdateStatus: Equatable, Sendable {
   /// The newest listed build is this one.
   case upToDate(CockpitBuild)
-  /// `newer` are the listed builds after this one, newest first.
+  /// `newer` are the listed builds after this one that carry a commit, newest first. The Cockpit keeps one build per
+  /// app per day (plus the newest), so this counts kept builds, not commits.
   case behind(newer: [BugKitNewerBuild])
   /// No listed build has this build's commit: every listed build, newest first.
   case notListed(builds: [BugKitNewerBuild])
+  /// This build names no commit, so nothing can be called newer: every listed build, newest first.
+  case cantCompare(builds: [BugKitNewerBuild])
   /// The Cockpit lists no build of this app.
   case noBuilds
 }
@@ -179,14 +182,23 @@ public enum BugKitUpdates {
   /// Compare the running build with the Cockpit's list.
   public static func status(running: BugKitRunningBuild, index: CockpitBuildIndex) -> BugKitUpdateStatus {
     let listed = builds(for: running, in: index)
-    guard let newest = listed.first else { return .noBuilds }
+    guard !listed.isEmpty else { return .noBuilds }
+    guard running.commit != nil else { return .cantCompare(builds: annotate(listed, running: running)) }
     let position = listed.firstIndex { build in
-      guard let sha = build.sha.flatMap(parseCommit)?.0 else { return false }
+      guard let sha = commit(of: build) else { return false }
       return sameCommit(sha, running.commit)
     }
     guard let position else { return .notListed(builds: annotate(listed, running: running)) }
-    if position == 0 { return .upToDate(newest) }
-    return .behind(newer: annotate(Array(listed[..<position]), running: running))
+    // A build with no commit can't be compared, so it is never counted as newer, wherever it sorts.
+    let newer = listed[..<position].filter { commit(of: $0) != nil }
+    if newer.isEmpty { return .upToDate(listed[position]) }
+    return .behind(newer: annotate(Array(newer), running: running))
+  }
+
+  /// A listed build's commit: its `sha` when that is 4–40 hex digits (the Cockpit strips "-dirty" into `dirty`, and
+  /// leaves `sha` out when the ipa names no commit); nil otherwise.
+  public static func commit(of build: CockpitBuild) -> String? {
+    build.sha.flatMap(parseCommit)?.0
   }
 
   /// Each build's added changes: its feed's items whose commit is neither in the running build's feed nor in the next
