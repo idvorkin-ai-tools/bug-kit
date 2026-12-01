@@ -3,7 +3,7 @@
 ## The model
 
 - **The projects use automatic signing.** XcodeGen `project.yml` sets `DEVELOPMENT_TEAM: <team-id>` and `CODE_SIGN_STYLE: Automatic`.
-- **There is no API key, no fastlane and no hand-made profile.** The only credential is the Apple ID session that the Xcode app holds.
+- **No fastlane and no hand-made profile.** By default the only credential is the Apple ID session that the Xcode app holds. An app's recipe may instead pass an App Store Connect API key to `xcodebuild` (see [Signing on a locked Mac with a key](#signing-on-a-locked-mac-with-a-key)).
 - **Profiles are cached** in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`. The older `~/Library/MobileDevice/Provisioning Profiles/` is empty on current Xcode.
 
 ## Which builds need the account
@@ -54,6 +54,8 @@ serialization; it does not make a locked-screen build safe.
 
 ## No provisioning builds while the Mac is locked
 
+The one exception is a build that signs with an App Store Connect key instead of Xcode's Apple ID ([below](#signing-on-a-locked-mac-with-a-key)); everything here holds for every other build.
+
 Every app's signing recipe must run the shared guard **inside** `xcode-signing.lock`. Cached profiles do
 not exempt a command that passes `-allowProvisioningUpdates`: it can still read the account keychain. The guard checks
 `ioreg -n Root -d1` for `"CGSSessionScreenIsLocked" = Yes` and waits up to 2 minutes for the person to unlock the
@@ -85,6 +87,28 @@ The display assertion prevents automatic display sleep; it cannot override a per
 the screen during a build. Leave the Mac unlocked until signing finishes. Host checks use fake ioreg,
 caffeinate and build tools. The real `=Yes` wait/unlock behavior and display assertion remain to verify
 in the next granted build turn, without starting a provisioning build while locked.
+
+## Signing on a locked Mac with a key
+
+The locked-screen failure (#53) is Xcode's read of its Apple ID from the data-protection keychain. A build that
+authenticates with an **App Store Connect API key** instead never makes that read, so the guard lets it start
+on a locked Mac. **Pending proof:** the host tests pass with fakes; one real keyed build on a locked Mac, with
+the person nearby to re-add the account if it drops, settles it. Until then, treat it as unproven.
+
+**The contract.** The guard treats a build as keyed only when its arguments carry all three of
+`-authenticationKeyPath <file>` (readable), `-authenticationKeyID <id>` and `-authenticationKeyIssuerID <id>`,
+the flags `xcodebuild -allowProvisioningUpdates` accepts in place of an Xcode account. A partial key or an
+unreadable file is reported and treated as unkeyed: it waits for an unlock as before. The No Accounts detector
+(exit 78) still applies to every build.
+
+**The key.** A **team** key: Apple's docs say individual keys can't use the provisioning API. Only an Admin
+account creates team keys; give it the smallest role that lets `xcodebuild` update profiles. The `.p8`
+downloads once; keep it outside every repository, readable only by its owner (mode 0600). Its id and issuer id
+are not secrets in themselves, but keep all three off chat threads and out of commits.
+
+**Codesign itself** uses the identity in the login keychain. Check `security show-keychain-info` on it: a
+keychain that locks on sleep or after a timeout would fail codesign on a locked Mac even with the key. A login
+keychain set to `no-timeout` stays unlocked while the person is logged in.
 
 ## Don'ts
 

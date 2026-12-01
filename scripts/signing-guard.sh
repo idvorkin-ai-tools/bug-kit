@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Run inside xcode-signing.lock. Never contact provisioning while the Mac is locked.
+# Run inside xcode-signing.lock. Never contact provisioning through Xcode's Apple ID while the Mac is locked.
 # Usage: signing-guard.sh <build-command> [args...]
+# A build that authenticates with an App Store Connect API key instead of Xcode's Apple ID session (its arguments
+# carry all three of -authenticationKeyPath <readable file>, -authenticationKeyID <id> and
+# -authenticationKeyIssuerID <id>) starts at once, locked or not: the locked-screen failure is Xcode's account
+# keychain read (#53), which a keyed build doesn't make. Every other build waits for an unlock, as before.
+# The No Accounts detector (exit 78) applies to every build, keyed or not.
 set -uo pipefail
 [ "$#" -gt 0 ] || { echo "usage: signing-guard.sh <build-command> [args...]" >&2; exit 2; }
 for tool in ioreg caffeinate; do
@@ -18,6 +23,23 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Keyed build: all three key flags, each with a non-empty value, and the key file readable.
+keyed=0
+key_path="" key_id="" key_issuer=""
+args=("$@")
+for ((i = 0; i < ${#args[@]} - 1; i++)); do
+  case "${args[i]}" in
+    -authenticationKeyPath) key_path=${args[i + 1]} ;;
+    -authenticationKeyID) key_id=${args[i + 1]} ;;
+    -authenticationKeyIssuerID) key_issuer=${args[i + 1]} ;;
+  esac
+done
+if [ -n "$key_path" ] && [ -n "$key_id" ] && [ -n "$key_issuer" ] && [ -r "$key_path" ]; then
+  keyed=1
+elif [ -n "$key_path$key_id$key_issuer" ]; then
+  echo "signing_guard: incomplete App Store Connect key (all of -authenticationKeyPath (readable), -authenticationKeyID and -authenticationKeyIssuerID are needed); treating it as an unkeyed build" >&2
+fi
+
 waiting=0
 polls=0  # a locked Mac gets 24 polls 5 s apart, then the caller's build turn and lock go back (#77)
 while :; do
@@ -34,6 +56,10 @@ while :; do
     exit 69
   fi
   if ! grep -qE '"CGSSessionScreenIsLocked"[[:space:]]*=[[:space:]]*(Yes|true)' <<<"$state"; then
+    break
+  fi
+  if [ "$keyed" -eq 1 ]; then
+    echo "signing_guard: Mac is locked; building with the App Store Connect key, not Xcode's Apple ID" >&2
     break
   fi
   [ "$waiting" -ne 0 ] || echo "signing_guard: Mac is locked; waiting for the person to unlock it" >&2
