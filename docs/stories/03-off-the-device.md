@@ -225,3 +225,25 @@ Part of the [BugKit stories](README.md).
 - `status --json` reports last completion/success, staleness, reachability and pending reasons without external calls.
 - Exit codes allow agents to distinguish healthy, unhealthy and unreadable state.
 - A dry run does not update seen-state, inbox or health timestamps.
+
+### User Story 028:
+
+- **Summary:** A build that signs with an App Store Connect key goes ahead on a locked Mac
+- **From:** Igor, 2026-11-30/12-01 ("Let's figure out how to get lock screen signing working"), after builds for the Cockpit's /builds page waited all day on a locked Mac; bug-kit #53 for why locked builds were stopped
+- **Status:** Host tests (`scripts/tests/test_signing_guard.py`, fake ioreg and build) cover a keyed build on a locked Mac, an incomplete or unreadable key, and a keyed build that still loses the account. Proved on the real Mac 2026-12-01: a keyed development export succeeded with the screen locked, and Xcode's account was still there after the unlock.
+
+**As** the person who leaves the Mac locked while agents keep building, **I want** a build that signs with an App Store Connect key to go ahead while the screen is locked, **so that** new builds reach my devices without me unlocking the Mac.
+
+#### Acceptance Criteria:
+
+- **Given:** the Mac is locked, and the build command carries all three of an App Store Connect key's path (a readable file), key id and issuer id
+- **When:** the signing guard runs it
+- **Then:** it starts at once and says it is building with the key, not Xcode's Apple ID
+
+- **Given:** the Mac is locked, and the build carries only some of the three, or the key file can't be read
+- **When:** the signing guard runs it
+- **Then:** it says the key is incomplete and waits for an unlock exactly as an unkeyed build does (up to 2 minutes, then exit 80)
+
+- **Given:** any build, keyed or not
+- **When:** its output says "No Accounts", or an unkeyed or failed build says "Failed to load credentials"
+- **Then:** the guard exits 78 and nothing is installed or retried; a keyed build that succeeded despite "Failed to load credentials" (xcodebuild logs it on a locked Mac) goes on

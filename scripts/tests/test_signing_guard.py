@@ -163,3 +163,75 @@ def test_a_mac_that_stays_locked_gives_up_the_build_turn_after_two_minutes(tmp_p
     assert not (tmp_path / "builds.jsonl").exists()
     with pytest.raises(ProcessLookupError):
         os.kill(json.loads((tmp_path / "caffeinate.json").read_text())["pid"], 0)
+
+
+LOCKED = '"CGSSessionScreenIsLocked" = Yes'
+
+
+def key_args(tmp_path, path=None, key_id="FAKEKEYID", issuer="fake-issuer"):
+    """The three App Store Connect key flags, with a made-up key file (never a real key)."""
+    if path is None:
+        path = tmp_path / "AuthKey_FAKE.p8"
+        path.write_text("not a real key\n")
+    args = []
+    if path is not False:
+        args += ["-authenticationKeyPath", str(path)]
+    if key_id:
+        args += ["-authenticationKeyID", key_id]
+    if issuer:
+        args += ["-authenticationKeyIssuerID", issuer]
+    return args
+
+
+def test_keyed_build_on_a_locked_mac_starts_at_once(tmp_path):
+    # The locked-screen failure is Xcode's Apple ID keychain read (#53); a keyed build never makes it.
+    env = fake_tools(tmp_path, [LOCKED])
+    args = ["-allowProvisioningUpdates", *key_args(tmp_path)]
+    result = guarded(env, *args)
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "waited").exists()
+    assert [json.loads(x) for x in (tmp_path / "builds.jsonl").read_text().splitlines()] == [args]
+    assert "App Store Connect key" in result.stderr
+
+
+@pytest.mark.parametrize("missing", ["path", "id", "issuer", "unreadable"])
+def test_incomplete_or_unreadable_key_still_waits_for_an_unlock(tmp_path, missing):
+    env = fake_tools(tmp_path, [LOCKED, LOCKED, '"CGSSessionScreenIsLocked" = No'])
+    kwargs = {"path": False} if missing == "path" else {"key_id": ""} if missing == "id" else \
+        {"issuer": ""} if missing == "issuer" else {"path": tmp_path / "missing.p8"}
+    result = guarded(env, "-allowProvisioningUpdates", *key_args(tmp_path, **kwargs))
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "waited").read_text().splitlines() == ["wait", "wait"]
+    assert "incomplete App Store Connect key" in result.stderr
+
+
+def test_keyed_build_still_stops_on_account_loss(tmp_path):
+    env = fake_tools(tmp_path, [LOCKED])
+    env.update(GUARD_TEST_OUTPUT="error: No Accounts: Add a new account\n** BUILD SUCCEEDED **")
+    result = guarded(env, "-allowProvisioningUpdates", *key_args(tmp_path))
+    assert result.returncode == 78
+    assert "do not retry or install" in result.stderr
+
+
+def test_keyed_build_on_an_unlocked_mac_builds_without_the_locked_note(tmp_path):
+    env = fake_tools(tmp_path, ['"CGSSessionScreenIsLocked" = No'])
+    result = guarded(env, *key_args(tmp_path))
+    assert result.returncode == 0, result.stderr
+    assert "App Store Connect key" not in result.stderr
+
+
+def test_keyed_build_that_succeeds_ignores_the_credentials_noise(tmp_path):
+    # Proved 2026-12-01: a locked keyed export logged "Failed to load credentials" yet succeeded, and the account stayed.
+    env = fake_tools(tmp_path, [LOCKED])
+    env.update(GUARD_TEST_OUTPUT="DVTDeveloperAccountManager:critical Failed to load credentials\n** EXPORT SUCCEEDED **")
+    result = guarded(env, "-allowProvisioningUpdates", *key_args(tmp_path))
+    assert result.returncode == 0, result.stderr
+    assert "account access failed" not in result.stderr
+
+
+def test_keyed_build_that_fails_with_credentials_message_stops(tmp_path):
+    env = fake_tools(tmp_path, [LOCKED])
+    env.update(GUARD_TEST_OUTPUT="DVTDeveloperAccountManager:critical Failed to load credentials", GUARD_TEST_EXIT="65")
+    result = guarded(env, "-allowProvisioningUpdates", *key_args(tmp_path))
+    assert result.returncode == 78
+    assert "do not retry or install" in result.stderr
