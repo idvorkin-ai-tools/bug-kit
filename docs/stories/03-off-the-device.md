@@ -230,7 +230,7 @@ Part of the [BugKit stories](README.md).
 
 - **Summary:** A build that signs with an App Store Connect key goes ahead on a locked Mac
 - **From:** Igor, 2026-11-30/12-01 ("Let's figure out how to get lock screen signing working"), after builds for the Cockpit's /builds page waited all day on a locked Mac; bug-kit #53 for why locked builds were stopped
-- **Status:** Host tests (`scripts/tests/test_signing_guard.py`, fake ioreg and build) cover a keyed build on a locked Mac, an incomplete or unreadable key, and a keyed build that still loses the account. The real locked-screen build is not yet proven: one keyed build on a locked Mac, with the person nearby, settles it.
+- **Status:** Host tests (`scripts/tests/test_signing_guard.py`, fake ioreg and build) cover a keyed build on a locked Mac, an incomplete or unreadable key, and a keyed build that still loses the account. Proved on the real Mac 2026-12-01: a keyed development export succeeded with the screen locked, and Xcode's account was still there after the unlock.
 
 **As** the person who leaves the Mac locked while agents keep building, **I want** a build that signs with an App Store Connect key to go ahead while the screen is locked, **so that** new builds reach my devices without me unlocking the Mac.
 
@@ -245,5 +245,5 @@ Part of the [BugKit stories](README.md).
 - **Then:** it says the key is incomplete and waits for an unlock exactly as an unkeyed build does (up to 2 minutes, then exit 80)
 
 - **Given:** any build, keyed or not
-- **When:** its output says "No Accounts" or "Failed to load credentials"
-- **Then:** the guard exits 78 and nothing is installed or retried
+- **When:** its output says "No Accounts", or an unkeyed or failed build says "Failed to load credentials"
+- **Then:** the guard exits 78 and nothing is installed or retried; a keyed build that succeeded despite "Failed to load credentials" (xcodebuild logs it on a locked Mac) goes on

@@ -218,3 +218,20 @@ def test_keyed_build_on_an_unlocked_mac_builds_without_the_locked_note(tmp_path)
     result = guarded(env, *key_args(tmp_path))
     assert result.returncode == 0, result.stderr
     assert "App Store Connect key" not in result.stderr
+
+
+def test_keyed_build_that_succeeds_ignores_the_credentials_noise(tmp_path):
+    # Proved 2026-12-01: a locked keyed export logged "Failed to load credentials" yet succeeded, and the account stayed.
+    env = fake_tools(tmp_path, [LOCKED])
+    env.update(GUARD_TEST_OUTPUT="DVTDeveloperAccountManager:critical Failed to load credentials\n** EXPORT SUCCEEDED **")
+    result = guarded(env, "-allowProvisioningUpdates", *key_args(tmp_path))
+    assert result.returncode == 0, result.stderr
+    assert "account access failed" not in result.stderr
+
+
+def test_keyed_build_that_fails_with_credentials_message_stops(tmp_path):
+    env = fake_tools(tmp_path, [LOCKED])
+    env.update(GUARD_TEST_OUTPUT="DVTDeveloperAccountManager:critical Failed to load credentials", GUARD_TEST_EXIT="65")
+    result = guarded(env, "-allowProvisioningUpdates", *key_args(tmp_path))
+    assert result.returncode == 78
+    assert "do not retry or install" in result.stderr

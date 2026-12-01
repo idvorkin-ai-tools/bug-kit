@@ -93,13 +93,18 @@ in the next granted build turn, without starting a provisioning build while lock
 The locked-screen failure (#53) is Xcode's read of its Apple ID from the data-protection keychain. A build that
 authenticates with an **App Store Connect API key** instead never makes that read, so the guard lets it start
 on a locked Mac. **Pending proof:** the host tests pass with fakes; one real keyed build on a locked Mac, with
-the person nearby to re-add the account if it drops, settles it. Until then, treat it as unproven.
+the person nearby to re-add the account if it drops, settles it. **Proved 2026-12-01:** with the screen locked, a keyed
+`xcodebuild -exportArchive -allowProvisioningUpdates` succeeded and produced a signed .ipa (codesign from the login
+keychain works locked, so no separate build keychain is needed), and after the unlock an ordinary unkeyed export
+still succeeded, so the account was not dropped. xcodebuild did log `Failed to load credentials … missing
+Xcode-Username` during the keyed run; for a keyed build that succeeds, the guard treats that line as noise.
 
 **The contract.** The guard treats a build as keyed only when its arguments carry all three of
 `-authenticationKeyPath <file>` (readable), `-authenticationKeyID <id>` and `-authenticationKeyIssuerID <id>`,
 the flags `xcodebuild -allowProvisioningUpdates` accepts in place of an Xcode account. A partial key or an
-unreadable file is reported and treated as unkeyed: it waits for an unlock as before. The No Accounts detector
-(exit 78) still applies to every build.
+unreadable file is reported and treated as unkeyed: it waits for an unlock as before. Exit 78 still applies to
+every build on "No Accounts"; "Failed to load credentials" stops an unkeyed build, or a keyed build that failed, but
+not a keyed build that succeeded.
 
 **The key.** A **team** key: Apple's docs say individual keys can't use the provisioning API. Only an Admin
 account creates team keys; give it the smallest role that lets `xcodebuild` update profiles. The `.p8`

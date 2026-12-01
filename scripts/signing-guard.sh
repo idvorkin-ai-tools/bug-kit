@@ -5,7 +5,8 @@
 # carry all three of -authenticationKeyPath <readable file>, -authenticationKeyID <id> and
 # -authenticationKeyIssuerID <id>) starts at once, locked or not: the locked-screen failure is Xcode's account
 # keychain read (#53), which a keyed build doesn't make. Every other build waits for an unlock, as before.
-# The No Accounts detector (exit 78) applies to every build, keyed or not.
+# The account-loss detector (exit 78) applies to every build; for a keyed build "Failed to load credentials" alone,
+# in a build that succeeded, is expected and ignored (see the detector below).
 set -uo pipefail
 [ "$#" -gt 0 ] || { echo "usage: signing-guard.sh <build-command> [args...]" >&2; exit 2; }
 for tool in ioreg caffeinate; do
@@ -75,7 +76,17 @@ done
 
 "$@" 2>&1 | tee "$build_log"
 statuses=("${PIPESTATUS[@]}")
-if grep -qiE 'No Accounts|Failed to load credentials' "$build_log"; then
+# Account loss. An unkeyed build stops on either message. A keyed build reads no Apple ID, but xcodebuild still logs
+# "Failed to load credentials" on a locked Mac while the key does the work (proved 2026-12-01: a locked keyed export
+# succeeded and the account was still there after the unlock), so for a keyed build that message alone is noise: only
+# "No Accounts", or "Failed to load credentials" in a build that failed, stops it.
+account_lost=0
+if grep -qi 'No Accounts' "$build_log"; then
+  account_lost=1
+elif grep -qi 'Failed to load credentials' "$build_log"; then
+  if [ "$keyed" -eq 0 ] || [ "${statuses[0]}" -ne 0 ]; then account_lost=1; fi
+fi
+if [ "$account_lost" -eq 1 ]; then
   echo "signing_guard: Xcode account access failed. Stop: do not retry or install. Unlock the Mac and ask the person to check Xcode Settings > Accounts (docs/ops/signing.md)." >&2
   exit 78
 fi
