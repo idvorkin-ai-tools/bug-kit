@@ -79,7 +79,7 @@ lock if the caller already holds it. `scripts/deploy-all.sh` and the signed
 calling recipes must not add a second signing lock around them. The unsigned reader path needs no guard.
 
 If build output contains **No Accounts** or **Failed to load credentials**, the guard returns 78 even if
-the command reports success. Stop, tell the person, and never retry or install automatically. The person
+the command reports success (one exception: "Failed to load credentials" in a keyed build that succeeded, [below](#signing-on-a-locked-mac-with-a-key)). Stop, tell the person, and never retry or install automatically. The person
 must unlock and check **Xcode › Settings › Accounts**; sign in again only if needed, then explicitly
 request a new guarded attempt. Other build failures keep their original nonzero exit status.
 
@@ -92,8 +92,7 @@ in the next granted build turn, without starting a provisioning build while lock
 
 The locked-screen failure (#53) is Xcode's read of its Apple ID from the data-protection keychain. A build that
 authenticates with an **App Store Connect API key** instead never makes that read, so the guard lets it start
-on a locked Mac. **Pending proof:** the host tests pass with fakes; one real keyed build on a locked Mac, with
-the person nearby to re-add the account if it drops, settles it. **Proved 2026-12-01:** with the screen locked, a keyed
+on a locked Mac. **Proved 2026-12-01:** with the screen locked, a keyed
 `xcodebuild -exportArchive -allowProvisioningUpdates` succeeded and produced a signed .ipa (codesign from the login
 keychain works locked, so no separate build keychain is needed), and after the unlock an ordinary unkeyed export
 still succeeded, so the account was not dropped. xcodebuild did log `Failed to load credentials … missing
