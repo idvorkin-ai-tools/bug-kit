@@ -134,3 +134,28 @@ import Testing
   #expect(automatic["input_after"] == .string(""))
   #expect(automatic["action"] == .string("follow"))
 }
+
+// context-grabber #1592: every interruption while dictating is logged with what the system said. The raw values are
+// Apple's: InterruptionType began = 1, ended = 0; InterruptionReason appWasSuspended = 1; shouldResume option = 1.
+@Test func anInterruptionCarriesWhatTheSystemSaid() {
+  let late = DictationRules.interruptionFields(
+    sinceStart: 50.6129, type: 1, reason: 1, options: nil, wasSuspended: true, appState: "active", capturing: true)
+  #expect(late["where"] == .string("interruption"))
+  #expect(late["ms_since_start"] == .int(50612))
+  #expect(late["type"] == .string("began"))
+  #expect(late["reason"] == .int(1))
+  #expect(late["options"] == JSONValue.null)
+  #expect(late["was_suspended"] == .bool(true))
+  #expect(late["app_state"] == .string("active"))
+  #expect(late["capturing"] == .bool(true))
+  let ended = DictationRules.interruptionFields(
+    sinceStart: 2, type: 0, reason: nil, options: 1, wasSuspended: nil, appState: "background", capturing: false)
+  #expect(ended["type"] == .string("ended"))
+  #expect(ended["reason"] == JSONValue.null)
+  #expect(ended["options"] == .int(1))
+  #expect(ended["was_suspended"] == JSONValue.null)
+  #expect(ended["capturing"] == .bool(false))
+  let missing = DictationRules.interruptionFields(
+    sinceStart: 0, type: nil, reason: nil, options: nil, wasSuspended: nil, appState: "active", capturing: true)
+  #expect(missing["type"] == .string("missing"))
+}

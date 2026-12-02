@@ -64,6 +64,30 @@ enum DictationRules {
     ]
   }
 
+  /// The `dictation_interruption` log line (context-grabber #1592): every audio-session interruption notification
+  /// while capturing, began or ended, with the reason and options the system gave raw, so a stale one delivered on
+  /// resume (Apple: the system deactivates a suspended app's session and tells it late) can be told from a call or
+  /// Siri. Raw values, not names: `reason` 0 default, 1 app was suspended, 2 built-in mic muted, 3 route disconnected.
+  static func interruptionFields(
+    sinceStart: Double, type: UInt?, reason: UInt?, options: UInt?, wasSuspended: Bool?, appState: String,
+    capturing: Bool
+  ) -> [String: JSONValue] {
+    func raw(_ value: UInt?) -> JSONValue { value.map { .int(Int($0)) } ?? .null }
+    let typeName: String
+    switch type {
+    case 1: typeName = "began"
+    case 0: typeName = "ended"
+    case .some: typeName = "other"
+    case nil: typeName = "missing"
+    }
+    return [
+      "where": "interruption", "ms_since_start": .int(Int((sinceStart * 1000).rounded(.down))),
+      "type": .string(typeName), "reason": raw(reason), "options": raw(options),
+      "was_suspended": wasSuspended.map(JSONValue.bool) ?? .null, "app_state": .string(appState),
+      "capturing": .bool(capturing),
+    ]
+  }
+
   /// The `dictation_engine_config` log line, and the state a failure copies: what the microphone was when the tap was
   /// installed, what it is now, and what was done.
   static func engineChangeFields(

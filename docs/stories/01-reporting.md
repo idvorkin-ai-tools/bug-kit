@@ -200,7 +200,8 @@ Part of the [BugKit stories](README.md).
 - **Issues:** #7, #1 (voice-input clarification), #113 (a transcript doubled with no space), #128 (dictation on an
   AirPods HFP input stopped about 150 ms after it started; CG #1090, CG beads ofed and uwn1), #133 (log why the
   microphone changed), #139 (the input coming back to the picked microphone stopped dictation; CG #1264); beads
-  bug-9j5, bug-ig8, bug-14f, bug-akc
+  bug-9j5, bug-ig8, bug-14f, bug-akc; context-grabber #1592 (a dictation stopped "interrupted" seconds after the app
+  came back to the front, with no reason logged)
 - **Status:**
   - `NoteDictation`, behind `options.dictation` (off by default: it needs the speech and microphone usage strings). Verified by typecheck.
   - `DictationText.merge` is verified on the host by `dictatedWordsGoAfterTheTypedNote`.
@@ -222,6 +223,11 @@ Part of the [BugKit stories](README.md).
     `aRouteChangeFollowsTheNewInput`; every route change is logged as `dictation_route_change` (#133), its fields
     by `aRouteChangeCarriesWhatChanged`. The capture is verified by an iOS device-SDK build. The iPad with AirPods and
     the built-in microphone picked is a device check, still to do.
+  - Every audio-session interruption while dictating is logged as `dictation_interruption` (CG #1592) with the type,
+    the reason and options as the system gave them, `was_suspended`, the app state and whether the tap was still
+    capturing; the fields are verified on the host by `anInterruptionCarriesWhatTheSystemSaid`, the capture by an iOS
+    typecheck. What a began interruption does is unchanged (dictation stops, the note is kept) until a logged one
+    shows its reason. The log line on a real interruption is a device check, still to do.
   - The error is a `BugProblemView` with Copy error, behind `options.copyableErrors` (on), from CG's ProblemView
     (bug-kit#7). The copied text is verified on the host by `BugProblemTests`; the view by typecheck. Pasting from a
     real refusal is a device check, still to do.
@@ -288,6 +294,14 @@ Part of the [BugKit stories](README.md).
   - the log has `dictation_route_change` with the reason the system gave, the input port types before and after, the
     input dictation started on, the one it is on now, the picked one (or none for Automatic), the milliseconds since
     start, and what was done (`keep`, `follow` or `back_on_pick`); a route change never stops dictation (#142).
+
+- **Scenario:** The system interrupts the microphone
+- **Given:** I am dictating a note
+- **When:** the audio session is interrupted (a call, Siri, or the app coming back after the system suspended it)
+- **Then:**
+  - the log has `dictation_interruption` with whether it began or ended, the reason and options the system gave, whether
+    it says the app was suspended, the app's state, and the milliseconds since dictation started (CG #1592);
+  - a began interruption stops dictation and keeps what I said and typed.
 
 - **Scenario:** Copying the error
 - **Given:** the dialog says why dictation failed
