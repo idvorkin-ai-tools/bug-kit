@@ -48,7 +48,9 @@ notification and capture state at delivery.
 | `action` | `"ignore"` (ended or no phase: dictation keeps running), `"mic_taken"` (began, reason 0, not suspended: another app took the mic, no report filed) or `"fail"` (any other began: dictation stops with an error, which files a report) |
 
 A `mic_taken` stop also logs `dictation_mic_taken` with the same fields and `where: "interruption"`, then
-`dictation_stop` with `why: "mic_taken"`. It logs no `dictation_error`.
+`dictation_stop` with `why: "mic_taken"`. A clean stop logs no `dictation_error`. If draining the final words fails, it logs `dictation_error`
+and `dictation_stop` has `why: "error"` or `"timeout"`; still no report is filed. A resume that cannot start also
+logs `dictation_error` and files nothing.
 
 ## Optional CloudKit envelope
 

@@ -228,8 +228,9 @@ Part of the [BugKit stories](README.md).
   - Another app taking the mic (bk-983): the decision is `DictationRules.interruption`, verified on the host by
     `onlyAnotherAppTakingTheMicIsNotAFailure`; the notice, no problem and resume by
     `dictationMicTakenByAnotherAppShowsResumeAndFilesNothing`, and other causes still failing by
-    `dictationOtherInterruptionStillFails` (Mac host). That Wispr Flow sends reason 0 without the suspension flag is
-    a device check, still to do.
+    `dictationOtherInterruptionStillFails`; later failures and a failed resume filing nothing, and the notice clearing,
+    by the `dictationMicTaken…`, `dictationFailedResume…` and `dictationStopOrFreshReport…` tests (Mac host).
+    That Wispr Flow sends reason 0 without the suspension flag is a device check, still to do.
   - The error is a `BugProblemView` with Copy error, behind `options.copyableErrors` (on), from CG's ProblemView
     (bug-kit#7). The copied text is verified on the host by `BugProblemTests`; the view by typecheck. Pasting from a
     real refusal is a device check, still to do.
@@ -312,7 +313,9 @@ Part of the [BugKit stories](README.md).
 - **Then:**
   - dictation stops and keeps what I said and typed;
   - instead of an error, one line says "Mic taken by another app, tap to resume", and tapping it dictates again;
-  - no automatic report is filed (no `problem` is set, so no `BugProblemView` shows);
+  - no automatic report is filed (no `problem` is set, so no `BugProblemView` shows), even if the final words fail or
+    resuming cannot start, which shows the line again;
+  - closing the sheet or starting a fresh report clears the line;
   - every other began interruption still stops with "The microphone was interrupted", which files a report.
 
 - **Scenario:** Copying the error

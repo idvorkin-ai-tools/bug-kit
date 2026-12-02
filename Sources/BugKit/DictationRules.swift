@@ -113,6 +113,24 @@ enum DictationRules {
   }
 }
 
+/// One audio-session interruption notification delivered while capturing, as the system sent it.
+struct DictationInterruptionEvent: Sendable {
+  var sinceStart: Double
+  var type: UInt?
+  var reason: UInt?
+  var options: UInt?
+  var wasSuspended: Bool?
+
+  var action: DictationInterruption {
+    DictationRules.interruption(type: type, reason: reason, wasSuspended: wasSuspended)
+  }
+  var fields: [String: JSONValue] {
+    DictationRules.interruptionFields(
+      sinceStart: sinceStart, type: type, reason: reason, options: options, wasSuspended: wasSuspended,
+      action: action)
+  }
+}
+
 enum DictationInterruption: String, Sendable {
   case ignore, fail
   case micTaken = "mic_taken"
