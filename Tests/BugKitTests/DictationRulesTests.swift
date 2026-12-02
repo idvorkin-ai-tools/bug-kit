@@ -149,14 +149,13 @@ import Testing
       from: SessionLog.line(
         type: "dictation_interruption", t: 0,
         fields: DictationRules.interruptionFields(
-          sinceStart: 50.6129, type: 1, reason: reason, options: nil, wasSuspended: wasSuspended, appState: "active")))
+          sinceStart: 50.6129, type: 1, reason: reason, options: nil, wasSuspended: wasSuspended)))
     #expect(began["type"] == .string("dictation_interruption"))
     #expect(began["interruption_type"] == .string("began"))
     #expect(began["ms_since_start"] == .int(50612))
     #expect(began["reason"] == .int(Int(reason)))
     #expect(began["options"] == JSONValue.null)
     #expect(began["was_suspended"] == expectedSuspension)
-    #expect(began["app_state"] == .string("active"))
     #expect(began["capturing"] == .bool(true))
   }
   let ended = try decoder.decode(
@@ -164,13 +163,12 @@ import Testing
     from: SessionLog.line(
       type: "dictation_interruption", t: 0,
       fields: DictationRules.interruptionFields(
-        sinceStart: 2, type: 0, reason: nil, options: 1, wasSuspended: nil, appState: "background")))
+        sinceStart: 2, type: 0, reason: nil, options: 1, wasSuspended: nil)))
   #expect(ended["type"] == .string("dictation_interruption"))
   #expect(ended["interruption_type"] == .string("ended"))
   #expect(ended["reason"] == JSONValue.null)
   #expect(ended["options"] == .int(1))
   #expect(ended["was_suspended"] == JSONValue.null)
-  #expect(ended["app_state"] == .string("background"))
   #expect(ended["capturing"] == .bool(true))
   for type in [nil, 2] as [UInt?] {
     let unusable = try decoder.decode(
@@ -178,7 +176,7 @@ import Testing
       from: SessionLog.line(
         type: "dictation_interruption", t: 0,
         fields: DictationRules.interruptionFields(
-          sinceStart: 0, type: type, reason: nil, options: nil, wasSuspended: nil, appState: "active")))
+          sinceStart: 0, type: type, reason: nil, options: nil, wasSuspended: nil)))
     #expect(unusable["type"] == .string("dictation_interruption"))
     #expect(unusable["interruption_type"] == JSONValue.null)
   }

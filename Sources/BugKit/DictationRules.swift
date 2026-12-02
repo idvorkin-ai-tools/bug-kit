@@ -69,7 +69,7 @@ enum DictationRules {
   /// On iOS, reason 0 is default, 2 is built-in mic muted, and 4 is route disconnected. The legacy suspension
   /// reason (1) stopped appearing in iOS 16.
   static func interruptionFields(
-    sinceStart: Double, type: UInt?, reason: UInt?, options: UInt?, wasSuspended: Bool?, appState: String
+    sinceStart: Double, type: UInt?, reason: UInt?, options: UInt?, wasSuspended: Bool?
   ) -> [String: JSONValue] {
     func raw(_ value: UInt?) -> JSONValue { value.map { .int(Int($0)) } ?? .null }
     let phase: JSONValue
@@ -81,8 +81,7 @@ enum DictationRules {
     return [
       "ms_since_start": .int(Int((sinceStart * 1000).rounded(.down))),
       "interruption_type": phase, "reason": raw(reason), "options": raw(options),
-      "was_suspended": wasSuspended.map(JSONValue.bool) ?? .null, "app_state": .string(appState),
-      "capturing": true,
+      "was_suspended": wasSuspended.map(JSONValue.bool) ?? .null, "capturing": true,
     ]
   }
 

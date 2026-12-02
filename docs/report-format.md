@@ -43,7 +43,6 @@ notification and capture state at delivery.
 | `reason` | Raw iOS interruption reason as an integer, or `null` when unavailable |
 | `options` | Raw iOS interruption option bits as an integer, or `null` when unavailable |
 | `was_suspended` | Legacy suspension flag as a boolean, or `null` when unavailable |
-| `app_state` | `"active"`, `"inactive"`, `"background"`, or `"unknown"` |
 | `capturing` | Always `true` for this event |
 | `ms_since_start` | Milliseconds since dictation capture started, rounded down |
 

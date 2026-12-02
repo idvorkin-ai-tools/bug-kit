@@ -14,7 +14,6 @@ protocol DictationCapture: AnyObject {
 
 #if canImport(UIKit) && os(iOS)
   import AVFoundation
-  import UIKit
 
   @MainActor
   final class AVDictationCapture: DictationCapture {
@@ -125,18 +124,11 @@ protocol DictationCapture: AnyObject {
           MainActor.assumeIsolated {
             guard let self, self.tapInstalled else { return }
             let sinceStart = ProcessInfo.processInfo.systemUptime - self.startedAt
-            let state: String
-            switch UIApplication.shared.applicationState {
-            case .active: state = "active"
-            case .inactive: state = "inactive"
-            case .background: state = "background"
-            @unknown default: state = "unknown"
-            }
             self.logger(
               "dictation_interruption",
               DictationRules.interruptionFields(
                 sinceStart: sinceStart, type: type, reason: reason, options: options,
-                wasSuspended: wasSuspended, appState: state))
+                wasSuspended: wasSuspended))
             guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
             Task { @MainActor [weak self] in
               guard let self, self.tapInstalled else { return }
