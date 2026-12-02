@@ -137,11 +137,11 @@ protocol DictationCapture: AnyObject {
               DictationRules.interruptionFields(
                 sinceStart: sinceStart, type: type, reason: reason, options: options,
                 wasSuspended: wasSuspended, appState: state))
-          }
-          guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
-          Task { @MainActor in
-            guard let self, self.tapInstalled else { return }
-            self.onFailure?("The microphone was interrupted. Your note is still here.", ["where": "interruption"])
+            guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+            Task { @MainActor [weak self] in
+              guard let self, self.tapInstalled else { return }
+              self.onFailure?("The microphone was interrupted. Your note is still here.", ["where": "interruption"])
+            }
           }
         })
     }
