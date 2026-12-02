@@ -223,8 +223,7 @@ Part of the [BugKit stories](README.md).
     `aRouteChangeFollowsTheNewInput`; every route change is logged as `dictation_route_change` (#133), its fields
     by `aRouteChangeCarriesWhatChanged`. The capture is verified by an iOS device-SDK build. The iPad with AirPods and
     the built-in microphone picked is a device check, still to do.
-  - Every audio-session interruption delivered while dictating is logged as `dictation_interruption` (CG #1592).
-    The host test `anInterruptionCarriesWhatTheSystemSaid` checks the JSONL fields, including `interruption_type`.
+  - The host test `anInterruptionCarriesWhatTheSystemSaid` checks the JSONL fields for CG #1592.
     The log line on a real interruption is a device check, still to do.
   - The error is a `BugProblemView` with Copy error, behind `options.copyableErrors` (on), from CG's ProblemView
     (bug-kit#7). The copied text is verified on the host by `BugProblemTests`; the view by typecheck. Pasting from a
@@ -293,13 +292,12 @@ Part of the [BugKit stories](README.md).
     input dictation started on, the one it is on now, the picked one (or none for Automatic), the milliseconds since
     start, and what was done (`keep`, `follow` or `back_on_pick`); a route change never stops dictation (#142).
 
-- **Scenario:** The system interrupts the microphone
+- **Scenario:** The system interrupts the microphone (CG #1592)
 - **Given:** I am dictating a note
 - **When:** an audio-session interruption notification arrives, including one delivered when I return to the app
 - **Then:**
-  - the log has `dictation_interruption` with `interruption_type` set to `began`, `ended`, or null if the phase is
-    missing or unrecognized. It records the raw reason and options, the legacy `was_suspended` flag if supplied,
-    the app state, `capturing: true`, and the milliseconds since dictation started, all at notification delivery.
+  - the session log has a [dictation interruption record](../report-format.md#dictation-interruption-records)
+    for that notification.
   - a began interruption stops dictation and keeps what I said and typed.
 
 - **Scenario:** Copying the error
