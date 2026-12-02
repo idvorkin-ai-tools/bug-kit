@@ -147,6 +147,12 @@ public struct DictationJoin: Equatable, Sendable {
     @Published public private(set) var processing = false
     @Published public private(set) var problem: String?
     @Published public private(set) var problemState: [String: JSONValue] = [:]
+    /// A dictation stopped for something that is not a bug (bk-983: another app, such as a dictation keyboard, took
+    /// the microphone): one line to show, which the person taps to dictate again. It is never a `problem`, so it
+    /// files no automatic report. Cleared when dictation starts again.
+    @Published public private(set) var notice: String?
+    /// The notice when another app takes the microphone.
+    public static let micTakenNotice = "Mic taken by another app, tap to resume"
     @Published public private(set) var microphones: [BugMicrophone] = []
     @Published public private(set) var selectedMicrophoneID: String?
 
@@ -187,6 +193,12 @@ public struct DictationJoin: Equatable, Sendable {
         // a route change no longer fails, #142).
         self.fail(message, state.merging(["where": "audio_route"]) { first, _ in first })
         Task { _ = await self.finish(why: "input_lost") }
+      }
+      capture.onMicTaken = { [weak self] state in
+        guard let self, self.listening else { return }
+        self.notice = Self.micTakenNotice
+        self.logger("dictation_mic_taken", state)
+        Task { _ = await self.finish(why: "mic_taken") }
       }
     }
 
@@ -235,7 +247,7 @@ public struct DictationJoin: Equatable, Sendable {
     }
 
     private func start(note: String, onText: @escaping @MainActor @Sendable (String) -> Void) {
-      problem = nil; problemState = [:]
+      problem = nil; problemState = [:]; notice = nil
       owner = UUID()
       let generation = owner
       typed = note; self.onText = onText

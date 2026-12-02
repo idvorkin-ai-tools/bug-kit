@@ -96,6 +96,49 @@
   }
 
   @MainActor
+  @Test func dictationMicTakenByAnotherAppShowsResumeAndFilesNothing() async throws {
+    // bk-983 (CG #1592, #1593): Wispr Flow taking the mic auto-filed "The microphone was interrupted". Another app
+    // taking the mic is no bug: no problem (the only thing an app turns into a filed BugProblem), a notice to resume.
+    let fixture = try DictationFixture()
+    defer { fixture.cleanup() }
+    fixture.dictation.toggle(note: "typed") { fixture.note.value = $0 }
+    try await fixture.until { fixture.dictation.listening }
+    await fixture.provider.emit("spoken")
+    try await fixture.until { fixture.note.value == "typed spoken" }
+    let action = DictationRules.interruption(type: 1, reason: 0, wasSuspended: false)
+    #expect(action == .micTaken)
+    fixture.capture.onMicTaken?(["where": "interruption", "reason": .int(0), "action": .string(action.rawValue)])
+    try await fixture.until { !fixture.dictation.busy }
+    #expect(fixture.dictation.problem == nil)
+    #expect(fixture.dictation.notice == NoteDictation.micTakenNotice)
+    #expect(fixture.events.last("dictation_error") == nil)
+    #expect(fixture.events.last("dictation_mic_taken")?["reason"] == .int(0))
+    #expect(fixture.events.last("dictation_stop")?["why"] == .string("mic_taken"))
+    #expect(fixture.note.value.hasPrefix("typed spoken"))
+    #expect(fixture.capture.restores > 0)
+    // Tapping resumes: a fresh dictation clears the notice.
+    fixture.dictation.toggle(note: fixture.note.value) { fixture.note.value = $0 }
+    try await fixture.until { fixture.dictation.listening }
+    #expect(fixture.dictation.notice == nil)
+    #expect(fixture.capture.starts == 2)
+  }
+
+  @MainActor
+  @Test func dictationOtherInterruptionStillFails() async throws {
+    // bk-983: every interruption that is not another app taking the mic still stops as a problem, which files.
+    let fixture = try DictationFixture()
+    defer { fixture.cleanup() }
+    fixture.dictation.toggle(note: "typed") { fixture.note.value = $0 }
+    try await fixture.until { fixture.dictation.listening }
+    #expect(DictationRules.interruption(type: 1, reason: 2, wasSuspended: nil) == .fail)
+    fixture.capture.onFailure?("The microphone was interrupted. Your note is still here.", ["where": "interruption"])
+    try await fixture.until { !fixture.dictation.busy }
+    #expect(fixture.dictation.problem == "The microphone was interrupted. Your note is still here.")
+    #expect(fixture.dictation.notice == nil)
+    #expect(fixture.events.last("dictation_error")?["where"] == .string("interruption"))
+  }
+
+  @MainActor
   @Test func dictationRemovedMicrophoneReturnsPickerToAutomatic() async throws {
     let fixture = try DictationFixture()
     defer { fixture.cleanup() }
@@ -371,6 +414,7 @@
 
   @MainActor private final class TestDictationCapture: DictationCapture {
     var onFailure: (@MainActor (String, [String: JSONValue]) -> Void)?
+    var onMicTaken: (@MainActor ([String: JSONValue]) -> Void)?
     var currentInputID: String? { preferred ?? "built-in" }
     var inputs = [
       BugMicrophone(id: "built-in", name: "iPhone Microphone", kind: "builtInMic"),

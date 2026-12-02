@@ -5,6 +5,8 @@ import Foundation
 protocol DictationCapture: AnyObject {
   /// The microphone stopped while capturing: the message to show, and the state to copy with it, `where` included.
   var onFailure: (@MainActor (String, [String: JSONValue]) -> Void)? { get set }
+  /// Another app took the microphone while capturing (bk-983): not a failure, so nothing is filed; the state to log.
+  var onMicTaken: (@MainActor ([String: JSONValue]) -> Void)? { get set }
   var currentInputID: String? { get }
   func availableMicrophones() throws -> [BugMicrophone]
   func start(preferredInputID: String?) throws -> AsyncStream<Data>
@@ -18,6 +20,7 @@ protocol DictationCapture: AnyObject {
   @MainActor
   final class AVDictationCapture: DictationCapture {
     var onFailure: (@MainActor (String, [String: JSONValue]) -> Void)?
+    var onMicTaken: (@MainActor ([String: JSONValue]) -> Void)?
     var currentInputID: String? { AVAudioSession.sharedInstance().currentRoute.inputs.first?.uid }
     private let logger: BugLogger
     private var engine = AVAudioEngine()
@@ -124,15 +127,19 @@ protocol DictationCapture: AnyObject {
           MainActor.assumeIsolated {
             guard let self, self.tapInstalled else { return }
             let sinceStart = ProcessInfo.processInfo.systemUptime - self.startedAt
-            self.logger(
-              "dictation_interruption",
-              DictationRules.interruptionFields(
-                sinceStart: sinceStart, type: type, reason: reason, options: options,
-                wasSuspended: wasSuspended))
-            guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+            let action = DictationRules.interruption(type: type, reason: reason, wasSuspended: wasSuspended)
+            let fields = DictationRules.interruptionFields(
+              sinceStart: sinceStart, type: type, reason: reason, options: options, wasSuspended: wasSuspended,
+              action: action)
+            self.logger("dictation_interruption", fields)
+            guard action != .ignore else { return }
             Task { @MainActor [weak self] in
               guard let self, self.tapInstalled else { return }
-              self.onFailure?("The microphone was interrupted. Your note is still here.", ["where": "interruption"])
+              if action == .micTaken {
+                self.onMicTaken?(fields.merging(["where": "interruption"]) { _, fixed in fixed })
+              } else {
+                self.onFailure?("The microphone was interrupted. Your note is still here.", ["where": "interruption"])
+              }
             }
           }
         })

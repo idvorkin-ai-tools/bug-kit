@@ -432,6 +432,12 @@
               }.font(.footnote).foregroundStyle(.secondary)
             }
             if reporter.options.dictation { BugVoiceInputControls(dictation: dictation, identifierPrefix: "report") }
+            if let notice = dictation.notice, !dictation.busy {
+              Button(notice) { dictation.toggle(note: reporter.flow.note) { reporter.flow.note = $0 } }
+                .font(.footnote).buttonStyle(.borderless)
+                .disabled(reporter.hooks.microphoneBusy())
+                .accessibilityIdentifier("report-dictation-resume")
+            }
             if let problem = dictation.problem {
               if reporter.options.copyableErrors {
                 BugProblemView(
