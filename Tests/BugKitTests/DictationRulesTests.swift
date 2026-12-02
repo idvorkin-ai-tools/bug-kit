@@ -136,26 +136,50 @@ import Testing
 }
 
 // context-grabber #1592: every interruption while dictating is logged with what the system said. The raw values are
-// Apple's: InterruptionType began = 1, ended = 0; InterruptionReason appWasSuspended = 1; shouldResume option = 1.
-@Test func anInterruptionCarriesWhatTheSystemSaid() {
-  let late = DictationRules.interruptionFields(
-    sinceStart: 50.6129, type: 1, reason: 1, options: nil, wasSuspended: true, appState: "active", capturing: true)
-  #expect(late["where"] == .string("interruption"))
-  #expect(late["ms_since_start"] == .int(50612))
-  #expect(late["type"] == .string("began"))
-  #expect(late["reason"] == .int(1))
-  #expect(late["options"] == JSONValue.null)
-  #expect(late["was_suspended"] == .bool(true))
-  #expect(late["app_state"] == .string("active"))
-  #expect(late["capturing"] == .bool(true))
-  let ended = DictationRules.interruptionFields(
-    sinceStart: 2, type: 0, reason: nil, options: 1, wasSuspended: nil, appState: "background", capturing: false)
-  #expect(ended["type"] == .string("ended"))
+// Apple's: began = 1, ended = 0, routeDisconnected reason = 4, legacy appWasSuspended reason = 1, shouldResume = 1.
+@Test func anInterruptionCarriesWhatTheSystemSaid() throws {
+  let decoder = JSONDecoder()
+  let beganPayloads: [(reason: UInt, wasSuspended: Bool?, expectedSuspension: JSONValue)] = [
+    (4, nil, .null),
+    (1, true, .bool(true)),
+  ]
+  for (reason, wasSuspended, expectedSuspension) in beganPayloads {
+    let began = try decoder.decode(
+      [String: JSONValue].self,
+      from: SessionLog.line(
+        type: "dictation_interruption", t: 0,
+        fields: DictationRules.interruptionFields(
+          sinceStart: 50.6129, type: 1, reason: reason, options: nil, wasSuspended: wasSuspended, appState: "active")))
+    #expect(began["type"] == .string("dictation_interruption"))
+    #expect(began["interruption_type"] == .string("began"))
+    #expect(began["ms_since_start"] == .int(50612))
+    #expect(began["reason"] == .int(Int(reason)))
+    #expect(began["options"] == JSONValue.null)
+    #expect(began["was_suspended"] == expectedSuspension)
+    #expect(began["app_state"] == .string("active"))
+    #expect(began["capturing"] == .bool(true))
+  }
+  let ended = try decoder.decode(
+    [String: JSONValue].self,
+    from: SessionLog.line(
+      type: "dictation_interruption", t: 0,
+      fields: DictationRules.interruptionFields(
+        sinceStart: 2, type: 0, reason: nil, options: 1, wasSuspended: nil, appState: "background")))
+  #expect(ended["type"] == .string("dictation_interruption"))
+  #expect(ended["interruption_type"] == .string("ended"))
   #expect(ended["reason"] == JSONValue.null)
   #expect(ended["options"] == .int(1))
   #expect(ended["was_suspended"] == JSONValue.null)
-  #expect(ended["capturing"] == .bool(false))
-  let missing = DictationRules.interruptionFields(
-    sinceStart: 0, type: nil, reason: nil, options: nil, wasSuspended: nil, appState: "active", capturing: true)
-  #expect(missing["type"] == .string("missing"))
+  #expect(ended["app_state"] == .string("background"))
+  #expect(ended["capturing"] == .bool(true))
+  for type in [nil, 2] as [UInt?] {
+    let unusable = try decoder.decode(
+      [String: JSONValue].self,
+      from: SessionLog.line(
+        type: "dictation_interruption", t: 0,
+        fields: DictationRules.interruptionFields(
+          sinceStart: 0, type: type, reason: nil, options: nil, wasSuspended: nil, appState: "active")))
+    #expect(unusable["type"] == .string("dictation_interruption"))
+    #expect(unusable["interruption_type"] == JSONValue.null)
+  }
 }

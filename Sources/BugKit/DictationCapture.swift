@@ -117,17 +117,14 @@ protocol DictationCapture: AnyObject {
         NotificationCenter.default.addObserver(
           forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] notification in
-          // context-grabber #1592: log every interruption with what the system said, before deciding anything, so a
-          // late one delivered on resume can be told from a call or Siri. Behaviour is unchanged: a began
-          // interruption while capturing still stops dictation and keeps the note.
           let info = notification.userInfo
           let type = info?[AVAudioSessionInterruptionTypeKey] as? UInt
           let reason = info?[AVAudioSessionInterruptionReasonKey] as? UInt
           let options = info?[AVAudioSessionInterruptionOptionKey] as? UInt
-          let wasSuspended = info?["AVAudioSessionInterruptionWasSuspendedKey"] as? Bool
-          let posted = ProcessInfo.processInfo.systemUptime
-          Task { @MainActor in
-            guard let self else { return }
+          let wasSuspended = info?[AVAudioSessionInterruptionWasSuspendedKey] as? Bool
+          MainActor.assumeIsolated {
+            guard let self, self.tapInstalled else { return }
+            let sinceStart = ProcessInfo.processInfo.systemUptime - self.startedAt
             let state: String
             switch UIApplication.shared.applicationState {
             case .active: state = "active"
@@ -138,9 +135,12 @@ protocol DictationCapture: AnyObject {
             self.logger(
               "dictation_interruption",
               DictationRules.interruptionFields(
-                sinceStart: posted - self.startedAt, type: type, reason: reason, options: options,
-                wasSuspended: wasSuspended, appState: state, capturing: self.tapInstalled))
-            guard type == AVAudioSession.InterruptionType.began.rawValue, self.tapInstalled else { return }
+                sinceStart: sinceStart, type: type, reason: reason, options: options,
+                wasSuspended: wasSuspended, appState: state))
+          }
+          guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+          Task { @MainActor in
+            guard let self, self.tapInstalled else { return }
             self.onFailure?("The microphone was interrupted. Your note is still here.", ["where": "interruption"])
           }
         })
